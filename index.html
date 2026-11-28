@@ -1,0 +1,290 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#101820">
+<title>작은나귀커피 바리스타 심사 타이머 V2</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh;
+  background: #101820; color: #f5f5f5;
+  font-family: Arial, sans-serif;
+  display: flex; justify-content: center;
+  align-items: center; padding: 20px;
+}
+.app {
+  width: 100%; max-width: 650px;
+  text-align: center;
+  background: #1b2935;
+  padding: 28px 22px;
+  border-radius: 22px;
+  border: 1px solid #354858;
+}
+.brand { color: #d9ad62; font-size: 17px; font-weight: bold; }
+h1 { font-size: 25px; margin: 12px 0 25px; }
+select {
+  width: 100%; padding: 14px; margin: 7px 0;
+  background: #263947; color: white;
+  border: 1px solid #526574; border-radius: 9px;
+  font-size: 16px;
+}
+.clock {
+  font-family: monospace;
+  font-size: clamp(65px, 16vw, 105px);
+  font-weight: bold; color: #f4c66c;
+  margin: 25px 0 5px;
+  text-shadow: 0 0 15px #b88b3c66;
+}
+.status { font-size: 17px; color: #b9c7d1; }
+.remaining {
+  font-size: 20px; color: #e5bd77;
+  margin: 17px 0;
+}
+.buttons {
+  display: grid; grid-template-columns: repeat(3,1fr);
+  gap: 10px; margin-top: 25px;
+}
+button {
+  padding: 16px 5px; border: none;
+  border-radius: 10px; font-size: 17px;
+  font-weight: bold; cursor: pointer;
+}
+#start { background: #d8a94e; color: #17212a; }
+#pause { background: #536b7d; color: white; }
+#reset { background: #a34c4c; color: white; }
+.info {
+  margin-top: 25px; padding: 16px;
+  background: #263947; border-radius: 12px;
+  color: #cbd5dc; line-height: 1.8;
+  font-size: 14px;
+}
+.footer { margin-top: 20px; color: #aebbc5; font-size: 12px; }
+@media(max-width:400px) {
+  .app { padding: 22px 14px; }
+  button { font-size: 14px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="brand">SMALL DONKEY COFFEE & ACADEMY</div>
+  <h1>BARISTA JUDGE TIMER V2</h1>
+
+  <select id="category">
+    <option value="general">일반인</option>
+    <option value="senior">시니어</option>
+    <option value="development">발달장애인</option>
+    <option value="visual">시각장애인</option>
+  </select>
+
+  <select id="stage">
+    <option value="prepare">준비 과정</option>
+    <option value="demo">시연 과정</option>
+    <option value="finish">정리 과정</option>
+  </select>
+
+  <div class="clock" id="clock">00:00</div>
+  <div class="status" id="status">시작 대기 중</div>
+  <div class="remaining" id="remaining">제한 시간 10분</div>
+
+  <div class="buttons">
+    <button id="start">시작</button>
+    <button id="pause">일시정지</button>
+    <button id="reset">초기화</button>
+  </div>
+
+  <div class="info">
+    <div>5분 전 : 5분 남았습니다.</div>
+    <div>3분 전 : 3분 남았습니다.</div>
+    <div>1분 전 : 1분 남았습니다.</div>
+    <div>종료 : 실기 과정이 종료되었습니다.</div>
+    <div id="limitInfo">현재 제한 시간 : 10분</div>
+  </div>
+
+  <div class="footer">
+    작은나귀커피 & 아카데미<br>
+    Barista Judge Timer V2
+  </div>
+</div>
+
+<script>
+const times = {
+  prepare: {
+    general: 10, senior: 10,
+    development: 10, visual: 10
+  },
+  demo: {
+    general: 10, senior: 10,
+    development: 13, visual: 18
+  },
+  finish: {
+    general: 5, senior: 5,
+    development: 5, visual: 10
+  }
+};
+
+const category = document.getElementById("category");
+const stage = document.getElementById("stage");
+const clock = document.getElementById("clock");
+const statusText = document.getElementById("status");
+const remainingText = document.getElementById("remaining");
+const limitInfo = document.getElementById("limitInfo");
+
+let duration = 600;
+let elapsed = 0;
+let startedAt = 0;
+let accumulated = 0;
+let interval = null;
+let running = false;
+let announced = new Set();
+
+function getDuration() {
+  return times[stage.value][category.value] * 60;
+}
+
+function formatTime(seconds) {
+  const min = Math.floor(seconds / 60);
+  const sec = seconds % 60;
+  return String(min).padStart(2,"0") + ":" +
+         String(sec).padStart(2,"0");
+}
+
+function speak(message) {
+  if (!("speechSynthesis" in window)) {
+    statusText.textContent = message;
+    return;
+  }
+  speechSynthesis.cancel();
+  const speech = new SpeechSynthesisUtterance(message);
+  speech.lang = "ko-KR";
+  speech.rate = 0.9;
+  speech.pitch = 1;
+  speech.volume = 1;
+  speechSynthesis.speak(speech);
+}
+
+function updateScreen() {
+  clock.textContent = formatTime(elapsed);
+  const left = Math.max(0, duration - elapsed);
+  remainingText.textContent =
+    "남은 시간 " + formatTime(left);
+  limitInfo.textContent =
+    "현재 제한 시간 : " + duration / 60 + "분";
+}
+
+function getAnnouncements() {
+  const points = [
+    { time: duration - 300, message: "5분 남았습니다." },
+    { time: duration - 180, message: "3분 남았습니다." },
+    { time: duration - 60, message: "1분 남았습니다." },
+    { time: duration, message: "종료" }
+  ];
+  return points.filter(p => p.time > 0);
+}
+
+function checkAnnouncements() {
+  for (const item of getAnnouncements()) {
+    if (elapsed >= item.time && !announced.has(item.time)) {
+      announced.add(item.time);
+
+      if (item.message === "종료") {
+        finishTimer();
+        return;
+      }
+
+      statusText.textContent = item.message;
+      speak(item.message);
+    }
+  }
+}
+
+function tick() {
+  elapsed = Math.floor(
+    (accumulated + Date.now() - startedAt) / 1000
+  );
+
+  if (elapsed >= duration) {
+    elapsed = duration;
+    updateScreen();
+    checkAnnouncements();
+    return;
+  }
+
+  updateScreen();
+  checkAnnouncements();
+}
+
+function startTimer() {
+  if (running || elapsed >= duration) return;
+
+  running = true;
+  startedAt = Date.now();
+  statusText.textContent = "심사 진행 중";
+  speak(
+    category.options[category.selectedIndex].text +
+    " " + stage.options[stage.selectedIndex].text +
+    " 시작합니다."
+  );
+
+  interval = setInterval(tick, 200);
+}
+
+function pauseTimer() {
+  if (!running) return;
+
+  accumulated += Date.now() - startedAt;
+  elapsed = Math.floor(accumulated / 1000);
+  running = false;
+  clearInterval(interval);
+  statusText.textContent = "일시정지";
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  updateScreen();
+}
+
+function finishTimer() {
+  if (!running) return;
+
+  running = false;
+  clearInterval(interval);
+  accumulated = duration * 1000;
+  elapsed = duration;
+  updateScreen();
+  statusText.textContent = "심사 과정 종료";
+  speak(stage.options[stage.selectedIndex].text +
+        "이 종료되었습니다.");
+}
+
+function resetTimer() {
+  running = false;
+  clearInterval(interval);
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+
+  elapsed = 0;
+  accumulated = 0;
+  announced.clear();
+  duration = getDuration();
+
+  statusText.textContent = "시작 대기 중";
+  updateScreen();
+}
+
+category.addEventListener("change", resetTimer);
+stage.addEventListener("change", resetTimer);
+
+document.getElementById("start")
+  .addEventListener("click", startTimer);
+
+document.getElementById("pause")
+  .addEventListener("click", pauseTimer);
+
+document.getElementById("reset")
+  .addEventListener("click", resetTimer);
+
+duration = getDuration();
+updateScreen();
+</script>
+</body>
+</html>
