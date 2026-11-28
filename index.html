@@ -2,6 +2,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+  <link rel="manifest" href="./manifest.webmanifest">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#101820">
@@ -285,6 +286,17 @@ document.getElementById("reset")
 
 duration = getDuration();
 updateScreen();
+</script>
+
+<script>
+// 작은나귀커피 바리스타 심사 타이머 V2
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js")
+      .then(() => console.log("V2 서비스 워커 등록 완료"))
+      .catch(error => console.error("서비스 워커 등록 실패:", error));
+  });
+}
 </script>
 </body>
 </html>
