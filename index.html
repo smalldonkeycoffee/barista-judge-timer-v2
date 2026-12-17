@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -188,6 +189,12 @@ const startMessages = {
   finish: "정리 시작하세요"
 };
 
+const finishMessages = {
+  prepare: "준비 과정 종료되었습니다.",
+  demo: "시연 과정 종료되었습니다.",
+  finish: "정리 과정 종료되었습니다."
+};
+
 const category = document.getElementById("category");
 const stage = document.getElementById("stage");
 const clock = document.getElementById("clock");
@@ -233,16 +240,19 @@ function speak(message) {
   }
 
   speechSynthesis.cancel();
+
   const speech = new SpeechSynthesisUtterance(message);
   speech.lang = "ko-KR";
   speech.rate = 0.9;
   speech.pitch = 1;
   speech.volume = 1;
+
   speechSynthesis.speak(speech);
 }
 
 function updateScreen() {
   clock.textContent = formatTime(elapsed);
+
   const left = Math.max(0, duration - elapsed);
   remainingText.textContent = "남은 시간 " + formatTime(left);
 }
@@ -263,6 +273,7 @@ function getAnnouncements() {
     { time: duration - 60, message: "1분 남았습니다." },
     { time: duration, message: "종료" }
   ];
+
   return points.filter(point => point.time > 0);
 }
 
@@ -303,6 +314,7 @@ function startTimer() {
 
   running = true;
   startedAt = Date.now();
+
   statusText.textContent = "심사 진행 중";
   speak(startMessages[stage.value]);
 
@@ -314,16 +326,20 @@ function pauseTimer() {
 
   accumulated += Date.now() - startedAt;
   elapsed = Math.floor(accumulated / 1000);
+
   running = false;
   clearInterval(interval);
   interval = null;
 
-  // 현재 단계의 마지막 일시정지 시간을 기록합니다.
   phaseRecords[stage.value] = elapsed;
   updateRecords();
 
   statusText.textContent = "일시정지";
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+
+  if ("speechSynthesis" in window) {
+    speechSynthesis.cancel();
+  }
+
   updateScreen();
 }
 
@@ -333,16 +349,17 @@ function finishTimer() {
   running = false;
   clearInterval(interval);
   interval = null;
+
   accumulated = duration * 1000;
   elapsed = duration;
 
-  // 제한 시간이 끝난 경우에도 해당 단계의 완료 시간을 기록합니다.
   phaseRecords[stage.value] = duration;
   updateRecords();
 
   updateScreen();
   statusText.textContent = "심사 과정 종료";
-  speak("실기 과정이 종료되었습니다.");
+
+  speak(finishMessages[stage.value]);
 }
 
 function resetCurrentTimer() {
@@ -350,7 +367,9 @@ function resetCurrentTimer() {
   clearInterval(interval);
   interval = null;
 
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if ("speechSynthesis" in window) {
+    speechSynthesis.cancel();
+  }
 
   elapsed = 0;
   accumulated = 0;
@@ -363,11 +382,10 @@ function resetCurrentTimer() {
 }
 
 function handleSelectionChange() {
-  // 실행 중 단계를 바꾸면 현재 시점의 시간을 먼저 기록합니다.
   if (running) {
     pauseTimer();
   }
-  // 단계/참가자 유형을 바꿔도 기존 단계별 기록은 보존합니다.
+
   resetCurrentTimer();
 }
 
